@@ -1,0 +1,23 @@
+/* --- STICKY FOOTER MECHANISM --- */
+
+/* 1. Target the main application container */
+.app-container {
+  /* Sets container to be at least the full screen height */
+  min-height: 100vh;
+  
+  /* Enables Flexbox for vertical layout */
+  display: flex;
+  flex-direction: column; 
+}
+
+/* 2. Target the main content wrapper */
+.content-wrap {
+  /* This forces the content area to grow and push the footer down */
+  flex-grow: 1;
+
+  /* Center the content horizontally and vertically */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+}

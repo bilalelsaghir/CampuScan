@@ -1,0 +1,12 @@
+.admin-layout {
+    display: flex;
+  }
+  
+  .admin-content {
+    margin-top: 60px; /* height of navbar */
+    padding: 25px;
+    width: 100%;
+    background: #f8fafc;
+    min-height: calc(100vh - 60px);
+  }
+  

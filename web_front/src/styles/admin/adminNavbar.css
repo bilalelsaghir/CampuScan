@@ -1,0 +1,40 @@
+.admin-navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 60px;
+  width: 100%;
+  background: #0f172a;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 25px;
+  z-index: 1000;
+}
+
+.admin-navbar a {
+  color: #cbd5f5;
+  margin-right: 20px;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.admin-navbar a:hover {
+  color: #38bdf8;
+}
+
+.admin-navbar-right {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.admin-navbar button {
+  background: #ef4444;
+  border: none;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
