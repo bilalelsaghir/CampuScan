@@ -1,0 +1,147 @@
+USE campuscan;
+
+-- =====================================================
+-- 1) TRIGGER: حساب التأخير تلقائياً (late)
+-- =====================================================
+DROP TRIGGER IF EXISTS trg_attendance_late;
+
+CREATE TRIGGER trg_attendance_late
+BEFORE INSERT ON attendance
+FOR EACH ROW
+SET
+  NEW.late_minutes =
+    CASE
+      WHEN NEW.class_id IS NULL OR NEW.check_in IS NULL THEN NULL
+      ELSE GREATEST(
+        TIMESTAMPDIFF(
+          MINUTE,
+          CONCAT(
+            DATE(NEW.check_in), ' ',
+            (SELECT start_time FROM classes WHERE class_id = NEW.class_id)
+          ),
+          NEW.check_in
+        ),
+        0
+      )
+    END,
+  NEW.status =
+    CASE
+      WHEN NEW.class_id IS NULL OR NEW.check_in IS NULL THEN NEW.status
+      WHEN TIMESTAMPDIFF(
+             MINUTE,
+             CONCAT(
+               DATE(NEW.check_in), ' ',
+               (SELECT start_time FROM classes WHERE class_id = NEW.class_id)
+             ),
+             NEW.check_in
+           ) > 0
+      THEN 'late'
+      ELSE 'present'
+    END;
+
+-- =====================================================
+-- 2) TRIGGER: حساب check_out + attended + early_leave
+-- =====================================================
+DROP TRIGGER IF EXISTS trg_attendance_checkout;
+
+CREATE TRIGGER trg_attendance_checkout
+BEFORE UPDATE ON attendance
+FOR EACH ROW
+SET
+  -- تسجيل وقت الخروج
+  NEW.check_out =
+    CASE
+      WHEN NEW.check_out IS NULL THEN NOW()
+      ELSE NEW.check_out
+    END,
+
+  -- حساب مدة الحضور
+  NEW.attended_minutes =
+    CASE
+      WHEN OLD.check_out IS NOT NULL THEN NEW.attended_minutes
+      ELSE TIMESTAMPDIFF(MINUTE, NEW.check_in, NOW())
+    END,
+
+  -- حساب المدة المتوقعة للحصة
+  NEW.total_expected_minutes =
+    CASE
+      WHEN OLD.check_out IS NOT NULL THEN NEW.total_expected_minutes
+      ELSE (
+        SELECT TIMESTAMPDIFF(
+                 MINUTE,
+                 CONCAT(CURDATE(),' ', start_time),
+                 CONCAT(CURDATE(),' ', end_time)
+               )
+        FROM classes
+        WHERE class_id = NEW.class_id
+      )
+    END,
+
+  -- حساب الخروج المبكر
+  NEW.early_leave_minutes =
+    CASE
+      WHEN OLD.check_out IS NOT NULL THEN NEW.early_leave_minutes
+      ELSE GREATEST(
+        (
+          (SELECT TIMESTAMPDIFF(
+                     MINUTE,
+                     CONCAT(CURDATE(),' ', start_time),
+                     CONCAT(CURDATE(),' ', end_time)
+                   )
+           FROM classes
+           WHERE class_id = NEW.class_id)
+          - TIMESTAMPDIFF(MINUTE, NEW.check_in, NOW())
+        ),
+        0
+      )
+    END,
+
+  -- تحديث الحالة إلى left_early إذا خرج مبكر
+  NEW.status =
+    CASE
+      WHEN OLD.check_out IS NOT NULL THEN NEW.status
+      WHEN (
+        (SELECT TIMESTAMPDIFF(
+                   MINUTE,
+                   CONCAT(CURDATE(),' ', start_time),
+                   CONCAT(CURDATE(),' ', end_time)
+               )
+         FROM classes
+         WHERE class_id = NEW.class_id)
+        - TIMESTAMPDIFF(MINUTE, NEW.check_in, NOW())
+      ) > 0
+      THEN 'left_early'
+      ELSE NEW.status
+    END;
+
+-- =====================================================
+-- 3) TRIGGER: تحديث Student Weekly Analytics بعد كل حضور
+-- =====================================================
+DROP TRIGGER IF EXISTS trg_update_weekly_after_attendance;
+
+CREATE TRIGGER trg_update_weekly_after_attendance
+AFTER INSERT ON attendance
+FOR EACH ROW
+CALL update_student_weekly(NEW.user_id, NEW.class_id);
+
+-- =====================================================
+-- 4) TRIGGER: تحديث Class Weekly Analytics بعد كل حضور
+-- =====================================================
+DROP TRIGGER IF EXISTS trg_update_class_weekly_after_attendance;
+
+CREATE TRIGGER trg_update_class_weekly_after_attendance
+AFTER INSERT ON attendance
+FOR EACH ROW
+CALL update_class_weekly(NEW.class_id);
+
+-- =====================================================
+-- 5) TRIGGER: تحديث Teacher Weekly Analytics بعد كل حضور
+-- =====================================================
+DROP TRIGGER IF EXISTS trg_update_teacher_weekly_after_attendance;
+
+CREATE TRIGGER trg_update_teacher_weekly_after_attendance
+AFTER INSERT ON attendance
+FOR EACH ROW
+CALL update_teacher_weekly(
+  (SELECT teacher_user_id FROM classes WHERE class_id = NEW.class_id)
+);

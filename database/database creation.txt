@@ -1,0 +1,163 @@
+// =====================================================
+// ================  USERS  ============================
+// =====================================================
+Table users {
+  user_id integer [pk, increment]
+  role varchar [note: 'student | teacher | admin'] // enforced at app level
+  full_name varchar [not null]
+  email varchar [unique, not null]
+  password_hash varchar [not null]
+  profile_image varchar
+  nfc_uid varchar [unique, note: 'NFC card UID']
+  face_encoding text
+  face_image varchar         // URL/path to original face
+  created_at timestamp
+}
+
+// =====================================================
+// ================  ACADEMICS  ========================
+// =====================================================
+Table courses {
+  course_id integer [pk, increment]
+  course_code varchar [unique, not null] // e.g., MATH310
+  course_name varchar [not null]
+  credits integer
+  department varchar
+}
+
+Table classes { // merged: section + schedule
+  class_id integer [pk, increment]
+  course_id integer [not null, ref: > courses.course_id]
+  teacher_user_id integer [not null, ref: > users.user_id] // role=teacher
+  section_code varchar [not null] // e.g., A, B, MIS101-A
+  campus varchar
+  days varchar [not null, note: 'MW or TTh (Mon–Wed / Tue–Thu)']
+  room varchar
+  start_time time [not null]
+  end_time time [not null]
+  remarks text
+
+  indexes {
+    (course_id)
+    (teacher_user_id)
+    (days)
+    (start_time)
+  }
+}
+
+Table enrollments {
+  enrollment_id integer [pk, increment]
+  student_user_id integer [not null, ref: > users.user_id] // role=student
+  class_id integer [not null, ref: > classes.class_id]
+  enrolled_at timestamp
+
+  indexes {
+    (student_user_id, class_id) [unique]
+    (student_user_id)
+    (class_id)
+  }
+}
+
+// =====================================================
+// ================  ATTENDANCE  =======================
+// =====================================================
+Table attendance {
+  attendance_id integer [pk, increment]
+  user_id integer [not null, ref: > users.user_id] // student or teacher
+  class_id integer [ref: > classes.class_id]
+  check_in timestamp
+  check_out timestamp
+  face_verified boolean [note: 'true if match >= threshold (at check-in)']
+  match_score float
+  captured_face_image varchar [note: 'live image at check-in (URL/path)']
+  status varchar [note: 'present | late | left_early | absent']
+  late_minutes integer
+  early_leave_minutes integer
+  attended_minutes integer
+  total_expected_minutes integer
+  created_at timestamp
+
+  indexes {
+    (user_id)
+    (class_id)
+    (check_in)
+  }
+}
+
+// =====================================================
+// ================  ANALYTICS  ========================
+// ========== Weekly-based analytics ===================
+// =====================================================
+Table student_weekly_analytics {
+  id integer [pk, increment]
+  student_user_id integer [not null, ref: > users.user_id]
+  class_id integer [not null, ref: > classes.class_id]
+  week_start date [not null]
+  week_end date [not null]
+  attended_minutes_total integer
+  expected_minutes_total integer
+  attendance_percent float
+  late_minutes_total integer
+  early_leave_minutes_total integer
+
+  indexes {
+    (student_user_id, class_id, week_start, week_end) [unique]
+  }
+}
+
+Table class_weekly_analytics {
+  id integer [pk, increment]
+  class_id integer [not null, ref: > classes.class_id]
+  week_start date [not null]
+  week_end date [not null]
+  attended_minutes_sum integer
+  expected_minutes_sum integer
+  attendance_percent float
+
+  indexes {
+    (class_id, week_start, week_end) [unique]
+  }
+}
+
+Table teacher_weekly_analytics {
+  id integer [pk, increment]
+  teacher_user_id integer [not null, ref: > users.user_id]
+  week_start date [not null]
+  week_end date [not null]
+  taught_minutes_total integer
+  scheduled_minutes_total integer
+  punctuality_percent float
+
+  indexes {
+    (teacher_user_id, week_start, week_end) [unique]
+  }
+}
+
+// =====================================================
+// ================  SYSTEM OPS  =======================
+// =====================================================
+Table notifications {
+  notification_id integer [pk, increment]
+  user_id integer [not null, ref: > users.user_id]
+  type varchar [note: 'absence_alert | report_ready | system | custom']
+  message text
+  is_read boolean
+  sent_at timestamp
+
+  indexes {
+    (user_id)
+    (is_read)
+  }
+}
+
+Table reports {
+  report_id integer [pk, increment]
+  generated_by integer [ref: > users.user_id]
+  report_type varchar [note: 'attendance | analytics | summary | custom']
+  report_path varchar
+  generated_at timestamp
+
+  indexes {
+    (generated_by)
+  }
+}
